@@ -1,5 +1,7 @@
 package com.mojing.cleaner.ui
 
+import android.content.Intent
+import android.net.Uri
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -47,6 +49,7 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -708,6 +711,11 @@ fun SettingsScreen(vm: MainViewModel) {
     var endpoint by remember { mutableStateOf(vm.aiEndpoint) }
     var apiKey by remember { mutableStateOf(vm.aiApiKey) }
     var model by remember { mutableStateOf(vm.aiModel) }
+    val context = LocalContext.current
+    val githubUrl = "https://github.com/fantasy467/jingjiao"
+    val openGithub = {
+        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(githubUrl)))
+    }
 
     val flatCardColors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
     val zeroElevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
@@ -813,6 +821,48 @@ fun SettingsScreen(vm: MainViewModel) {
                     OutlinedTextField(value = model, onValueChange = { model = it }, label = { Text("模型名") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
                     Button(onClick = { vm.saveAiConfig(endpoint, apiKey, model) }, modifier = Modifier.align(Alignment.End)) {
                         Text("保存 AI 配置")
+                    }
+                }
+            }
+        }
+
+        item {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(16.dp),
+                colors = flatCardColors,
+                elevation = zeroElevation
+            ) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Text("关于", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    Spacer(Modifier.height(10.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("版本", style = MaterialTheme.typography.bodyMedium)
+                        Text("1.0.0", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Spacer(Modifier.height(4.dp))
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable(onClick = openGithub),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.padding(vertical = 12.dp, horizontal = 4.dp)) {
+                            Text("GitHub 仓库", style = MaterialTheme.typography.bodyMedium)
+                            Text(githubUrl, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                        }
+                        Icon(
+                            Icons.AutoMirrored.Rounded.OpenInNew,
+                            contentDescription = "打开 GitHub 仓库",
+                            modifier = Modifier.size(18.dp).padding(end = 4.dp),
+                            tint = MaterialTheme.colorScheme.primary
+                        )
                     }
                 }
             }
