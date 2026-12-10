@@ -23,6 +23,7 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -51,10 +52,12 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
@@ -711,10 +714,54 @@ fun SettingsScreen(vm: MainViewModel) {
     var endpoint by remember { mutableStateOf(vm.aiEndpoint) }
     var apiKey by remember { mutableStateOf(vm.aiApiKey) }
     var model by remember { mutableStateOf(vm.aiModel) }
+    var showSponsor by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val githubUrl = "https://github.com/fantasy467/jingjiao"
     val openGithub = {
         context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(githubUrl)))
+    }
+
+    if (showSponsor) {
+        val qrId = context.resources.getIdentifier("sponsor_qr", "drawable", context.packageName)
+        Dialog(onDismissRequest = { showSponsor = false }) {
+            Card(
+                shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                elevation = CardDefaults.cardElevation(defaultElevation = 8.dp)
+            ) {
+                Column(
+                    modifier = Modifier.padding(20.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text("赞助支持", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    Spacer(Modifier.height(12.dp))
+                    if (qrId != 0) {
+                        Image(
+                            painter = painterResource(id = qrId),
+                            contentDescription = "微信收款码",
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                        )
+                    } else {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(200.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text("收款码未配置", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    Text("感谢你的支持!", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Spacer(Modifier.height(8.dp))
+                    TextButton(onClick = { showSponsor = false }) { Text("关闭") }
+                }
+            }
+        }
     }
 
     val flatCardColors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
@@ -860,6 +907,26 @@ fun SettingsScreen(vm: MainViewModel) {
                         Icon(
                             Icons.AutoMirrored.Rounded.OpenInNew,
                             contentDescription = "打开 GitHub 仓库",
+                            modifier = Modifier.size(18.dp).padding(end = 4.dp),
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                    HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable { showSponsor = true },
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.padding(vertical = 12.dp, horizontal = 4.dp)) {
+                            Text("赞助支持", style = MaterialTheme.typography.bodyMedium)
+                            Text("如果对你有帮助,可以请作者喝杯咖啡", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Icon(
+                            Icons.Rounded.Favorite,
+                            contentDescription = "赞助",
                             modifier = Modifier.size(18.dp).padding(end = 4.dp),
                             tint = MaterialTheme.colorScheme.primary
                         )

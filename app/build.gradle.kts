@@ -26,6 +26,15 @@ android {
     val ksStorePass = keystoreProps.getProperty("release.keystore.password")
     val ksAlias = keystoreProps.getProperty("release.keystore.alias")
     val ksKeyPass = keystoreProps.getProperty("release.keystore.keyPassword")
+    val sponsorResDir = keystoreProps.getProperty("sponsor.res.dir")
+
+    sourceSets {
+        getByName("main") {
+            if (sponsorResDir != null) {
+                res.srcDir(sponsorResDir)
+            }
+        }
+    }
 
     signingConfigs {
         if (ksFile != null) {
