@@ -1,0 +1,25 @@
+# Gradle / Android 构建产物
+.gradle/
+build/
+*/build/
+captures/
+.externalNativeBuild/
+.cxx/
+
+# 本地配置（含本机 SDK 路径，勿提交）
+local.properties
+
+# IDE
+.idea/
+*.iml
+.DS_Store
+
+# 签名密钥（绝不提交）
+*.jks
+*.keystore
+
+# 说明：release 签名信息请在本机 local.properties 中配置（该文件已被忽略）：
+#   release.keystore.file=/绝对路径/mojing-release.jks
+#   release.keystore.password=你的store密码
+#   release.keystore.alias=你的别名
+#   release.keystore.keyPassword=你的key密码
