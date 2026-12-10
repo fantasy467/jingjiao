@@ -1,7 +1,16 @@
 package com.mojing.cleaner.ui
 
+import android.Manifest
+import android.content.ContentValues
+import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.graphics.Bitmap
 import android.net.Uri
+import android.os.Build
+import android.os.Environment
+import android.provider.MediaStore
+import android.widget.Toast
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -25,6 +34,8 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
+import androidx.core.content.ContextCompat
+import androidx.core.graphics.drawable.toBitmap
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -708,6 +719,40 @@ fun StatPill(label: String, value: String, modifier: Modifier = Modifier) {
     }
 }
 
+/** 将 drawable 资源保存为 PNG 到系统相册，返回是否成功。 */
+private fun saveQrToGallery(context: Context, resId: Int): Boolean {
+    return try {
+        val drawable = ContextCompat.getDrawable(context, resId) ?: return false
+        val bitmap: Bitmap = drawable.toBitmap()
+        val displayName = "jingjiao_sponsor_${System.currentTimeMillis()}.png"
+        val values = ContentValues().apply {
+            put(MediaStore.Images.Media.DISPLAY_NAME, displayName)
+            put(MediaStore.Images.Media.MIME_TYPE, "image/png")
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/Jingjiao")
+                put(MediaStore.Images.Media.IS_PENDING, 1)
+            }
+        }
+        val collection = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+        } else {
+            MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+        }
+        val uri = context.contentResolver.insert(collection, values) ?: return false
+        val ok = context.contentResolver.openOutputStream(uri)?.use { out ->
+            bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
+        } ?: false
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            values.clear()
+            values.put(MediaStore.Images.Media.IS_PENDING, 0)
+            context.contentResolver.update(uri, values, null, null)
+        }
+        ok
+    } catch (e: Exception) {
+        false
+    }
+}
+
 @Composable
 fun SettingsScreen(vm: MainViewModel) {
     var localRules by remember(vm.rulesText) { mutableStateOf(vm.rulesText) }
@@ -719,6 +764,28 @@ fun SettingsScreen(vm: MainViewModel) {
     val githubUrl = "https://github.com/fantasy467/jingjiao"
     val openGithub = {
         context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(githubUrl)))
+    }
+    val saveRequest = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        val qrId = context.resources.getIdentifier("sponsor_qr", "drawable", context.packageName)
+        if (granted && qrId != 0) {
+            val ok = saveQrToGallery(context, qrId)
+            Toast.makeText(context, if (ok) "收款码已保存到相册" else "保存失败", Toast.LENGTH_SHORT).show()
+        } else {
+            Toast.makeText(context, "需要存储权限才能保存图片", Toast.LENGTH_SHORT).show()
+        }
+    }
+    val onSaveQr = {
+        val qrId = context.resources.getIdentifier("sponsor_qr", "drawable", context.packageName)
+        if (qrId == 0) {
+            Toast.makeText(context, "收款码未配置", Toast.LENGTH_SHORT).show()
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q ||
+            ContextCompat.checkSelfPermission(context, Manifest.permission.WRITE_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED
+        ) {
+            val ok = saveQrToGallery(context, qrId)
+            Toast.makeText(context, if (ok) "收款码已保存到相册" else "保存失败", Toast.LENGTH_SHORT).show()
+        } else {
+            saveRequest.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+        }
     }
 
     if (showSponsor) {
@@ -757,8 +824,16 @@ fun SettingsScreen(vm: MainViewModel) {
                     }
                     Spacer(Modifier.height(12.dp))
                     Text("感谢你的支持!", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Spacer(Modifier.height(8.dp))
-                    TextButton(onClick = { showSponsor = false }) { Text("关闭") }
+                    Spacer(Modifier.height(16.dp))
+                    Button(
+                        onClick = onSaveQr,
+                        shape = RoundedCornerShape(50),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text("保存图片")
+                    }
                 }
             }
         }
