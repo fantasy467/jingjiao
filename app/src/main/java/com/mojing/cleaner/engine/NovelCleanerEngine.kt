@@ -23,7 +23,8 @@ data class CleanedChapter(
     val title: String,
     var paragraphs: List<String>,
     var bodyText: String,
-    var charCount: Int
+    var charCount: Int,
+    val isSpecial: Boolean = false
 )
 
 data class RemovedAd(
@@ -89,7 +90,7 @@ object NovelCleanerEngine {
         """^(\d{1,4})\s*[\s、\.．:：\-]+\s*([^\d\s].*)$"""
     )
     private val PURE_NUM_REGEX = Regex("""^(?:(\d{1,4})|([零〇一二两三四五六七八九十百千万]{1,7}))$""")
-    private val SPECIAL_CHAPTER_REGEX = Regex("""^(前言|序言|序章|序幕|楔子|引子|简介|尾声|终章|后记|大结局|番外.*)$""")
+    private val SPECIAL_CHAPTER_REGEX = Regex("""^(前言/序|前言|序言|序章|序幕|序|楔子|引子|内容简介|作者简介|简介|作品相关|题记|卷首语|目录|关于本书|人物卡|致谢|感言|尾声|终章|后记|大结局|番外.*)$""")
     private val SYMBOL_HEADING_REGEX = Regex("""^(?:[☆★◆●■※✦]+[\s、\.．:：]+(.{2,35})|={2,}\s*(.{2,35}?)\s*={2,}|-{3,}\s*(.{2,35}?)\s*-{3,}|【([^】]{2,35})】)$""")
     private val TRAILING_NUM_REGEX = Regex("""^([^\d]{2,24}?)\s*(?:[\(（](\d{1,4})[\)）]|(\d{1,4}))$""")
 
@@ -101,11 +102,14 @@ object NovelCleanerEngine {
     private val ROMAN_NUM_REGEX = Regex("""^[IVXLCDM]{2,}$""")
 
     private val AD_HINT_KEYWORDS = listOf(
-        "www", "http", ".com", ".cn", ".net", ".cc", "群", "更新", "收藏", "推荐",
-        "月票", "订阅", "书签", "报错", "网址", "域名", "免费", "弹窗",
-        "本章", "未完", "待续", "下载", "app", "公众号", "微信", "vip", "txt",
-        "整理", "版权", "盗版", "试读", "正版", "24小时", "私聊", "提取", "本书由",
-        "外群", "中转群", "月漪", "杜绝沉迷"
+        "www", "http", ".com", ".cn", ".net", ".cc",
+        "qq群", "加群", "外群", "中转群", "群主", "私聊",
+        "最新章节", "投推荐票", "推荐票", "投月票", "求月票", "求订阅", "求打赏",
+        "加入书签", "章节报错", "最新网址", "请记住本书", "域名",
+        "免费阅读", "无弹窗", "更新最快", "本章未完", "待续", "下一页继续阅读",
+        "txt下载", "公众号", "微信公众号", "vip章节",
+        "本书由", "版权归", "拒绝盗版", "试读", "支持订阅正版", "24小时内删除",
+        "提取", "月漪", "杜绝沉迷", "合理安排阅读时间"
     )
 
     // CJK radicals, strokes, and isolated component chars that never appear standalone in normal Chinese prose
@@ -124,9 +128,12 @@ object NovelCleanerEngine {
             return true
         }
         val cs = gb2312Charset ?: return false
+        // Full GB2312 (Level-1 0xB0..0xD7 + Level-2 0xD8..0xF7 = 6,763 chars) covers everyday prose,
+        // names, and literary words (e.g. 尴尬/嘀咕/眸蹙/黛/氤氲). Only chars completely outside
+        // GB2312 (rare/traditional/variant chars like 隩/劙/鑐/燐/俬/叄/貳/爾/兒/漻/倆/飼/鄔) are flagged.
         val isRare = try {
             val bytes = c.toString().toByteArray(cs)
-            !(bytes.size == 2 && (bytes[0].toInt() and 0xFF) in 0xB0..0xD7)
+            !(bytes.size == 2 && (bytes[0].toInt() and 0xFF) in 0xB0..0xF7)
         } catch (_: Exception) {
             true
         }
@@ -158,15 +165,36 @@ object NovelCleanerEngine {
         '々', '〆', '〃', 'ヶ', 'ヵ', 'ノ', 'ﾉ'
     )
 
-    // Strictly rare / traditional / financial / variant chars used in pirate obfuscation (no everyday simplified chars)
+    // Only genuine rare/obfuscation variants outside normal Simplified Chinese prose
     private val RARE_OR_OBFUSCATED_CJK = setOf(
-        '壹', '贰', '貳', '叁', '叄', '肆', '伍', '陆', '陸', '柒', '捌', '玖', '拾', '佰', '仟',
-        '鄔', '劙', '鑐', '燐', '俬', '隩', '焐', '爾', '兒', '漻', '倆', '洱', '飼', '齊',
-        '衛', '龍', '劍', '國', '學', '門', '開', '關', '見', '氣', '長', '時', '間',
-        '話', '說', '請', '讓', '這', '個', '來', '過', '還', '沒', '點', '樣', '經', '頭', '發',
-        '變', '實', '現', '體', '對', '於', '從', '無', '與', '為', '們', '會', '裡', '邊', '後',
-        '錄', '藝', '復', '瘤'
+        '貳', '叄', '陸', '鄔', '劙', '鑐', '燐', '俬', '隩', '焐', '爾', '兒', '漻', '倆', '飼', '齊'
     )
+
+    // Weak supporting tokens: financial numerals & common obfuscation substitutes (never trigger alone)
+    private val WEAK_FINANCIAL_CJK = setOf(
+        '壹', '贰', '叁', '肆', '伍', '陆', '柒', '捌', '玖', '拾', '佰', '仟'
+    )
+
+    private val COMMON_TRADITIONAL_MARKERS = setOf(
+        '這', '個', '來', '過', '還', '沒', '點', '樣', '經', '頭', '發',
+        '變', '實', '現', '體', '對', '於', '從', '無', '與', '為', '們', '會', '裡', '邊', '後',
+        '話', '說', '請', '讓', '國', '學', '門', '開', '關', '見', '氣', '長', '時', '間'
+    )
+
+    private fun isLikelyTraditionalBook(text: String): Boolean {
+        val sampleLen = minOf(text.length, 4000)
+        if (sampleLen < 100) return false
+        var cjk = 0
+        var trad = 0
+        for (i in 0 until sampleLen) {
+            val c = text[i]
+            if (c.code in 0x4E00..0x9FA5) {
+                cjk++
+                if (c in COMMON_TRADITIONAL_MARKERS) trad++
+            }
+        }
+        return cjk >= 60 && trad * 100 / cjk >= 5
+    }
 
     private val NORMAL_ASCII_TERMS = setOf(
         "ac", "hp", "mp", "xp", "lv", "dc", "vs", "ps", "ok", "qq", "id", "no",
@@ -319,7 +347,8 @@ object NovelCleanerEngine {
     private fun stripGarbledNoiseSpans(
         text: String,
         chapterTitle: String,
-        removedAds: MutableList<RemovedAd>
+        removedAds: MutableList<RemovedAd>,
+        isTraditionalBook: Boolean = false
     ): String {
         val n = text.length
         if (n < 4) return text
@@ -327,28 +356,42 @@ object NovelCleanerEngine {
         var hasAnyStrongAnchor = false
         for (i in 0 until n) {
             val c = text[i]
-            val code = c.code
             if (
                 isNonStandardObfuscationUnicode(c) ||
                 c in STANDALONE_RADICALS_AND_STROKES ||
                 c in "^~|{}_`@" ||
-                isRareOrObfuscatedCjk(c) ||
+                (!isTraditionalBook && isRareOrObfuscatedCjk(c)) ||
                 (c == '/' && i + 1 < n && text[i + 1] == '*') ||
                 (c == '*' && i + 1 < n && text[i + 1] == '/') ||
-                (c == '?' && i + 1 < n && (text[i + 1] == '"' || text[i + 1] == '\'')) ||
-                c == '\''
+                (c == '?' && i + 1 < n && (text[i + 1] == '"' || text[i + 1] == '\''))
             ) {
                 hasAnyStrongAnchor = true
                 break
             }
+            if (c == '\'') {
+                val prevAsciiLetter = i > 0 && (text[i - 1] in 'a'..'z' || text[i - 1] in 'A'..'Z')
+                val nextAsciiLetter = i + 1 < n && (text[i + 1] in 'a'..'z' || text[i + 1] in 'A'..'Z')
+                if (!(prevAsciiLetter && nextAsciiLetter)) {
+                    hasAnyStrongAnchor = true
+                    break
+                }
+            }
             if (c in 'A'..'Z' && i + 1 < n && text[i + 1] in 'A'..'Z') {
-                hasAnyStrongAnchor = true
-                break
+                val prevWord = i > 0 && (text[i - 1] in 'a'..'z' || text[i - 1] in 'A'..'Z')
+                if (!prevWord) {
+                    var j = i + 1
+                    while (j < n && text[j] in 'A'..'Z') j++
+                    if (ROMAN_NUM_REGEX.matches(text.substring(i, j))) {
+                        hasAnyStrongAnchor = true
+                        break
+                    }
+                }
             }
         }
         if (!hasAnyStrongAnchor) return text
 
-        data class SpanToken(val start: Int, val end: Int, val score: Int, val isStrong: Boolean)
+        // cat: 1=nonStdUnicode/radical, 2=symbol, 4=ascii/roman, 8=digit, 16=rareCjk, 32=weakFinancialCjk
+        data class SpanToken(val start: Int, val end: Int, val score: Int, val isStrong: Boolean, val cat: Int)
         val tokens = mutableListOf<SpanToken>()
 
         var i = 0
@@ -356,9 +399,9 @@ object NovelCleanerEngine {
             val c = text[i]
             val code = c.code
 
-            // 1. Any non-standard Unicode (kana, halfwidth kana, CJK strokes/radicals, number forms Ⅹ, Cyrillic, circled digits, Ext-A) -> STRONG
+            // 1. Any non-standard Unicode (kana, halfwidth kana, CJK strokes/radicals, number forms, Cyrillic, circled digits, Ext-A) -> STRONG
             if (isNonStandardObfuscationUnicode(c) || c in STANDALONE_RADICALS_AND_STROKES) {
-                tokens.add(SpanToken(i, i + 1, 3, true))
+                tokens.add(SpanToken(i, i + 1, 3, true, 1))
                 i++
                 continue
             }
@@ -367,30 +410,34 @@ object NovelCleanerEngine {
             if (c in "^~|{}_`@#\$%&\\") {
                 var j = i + 1
                 while (j < n && text[j] in "^~|{}_`@#\$%&\\*/=+.") j++
-                tokens.add(SpanToken(i, j, 3, true))
+                tokens.add(SpanToken(i, j, 3, true, 2))
                 i = j
                 continue
             }
 
-            // 3. Multi-symbol combos like /*, *., ?", '* -> STRONG; single +, =, *, / -> WEAK (safe for RPG stats)
+            // 3. Multi-symbol combos like /*, *., ?", '* -> STRONG; single +, =, *, / -> WEAK
             if (c in "*/=+?'\"" || (c == '-' && i + 1 < n && text[i + 1] != '-')) {
                 if ((c == '/' && i + 1 < n && text[i + 1] == '*') ||
                     (c == '*' && i + 1 < n && text[i + 1] in "./") ||
                     (c == '?' && i + 1 < n && (text[i + 1] == '"' || text[i + 1] == '\''))) {
-                    tokens.add(SpanToken(i, i + 2, 3, true))
+                    tokens.add(SpanToken(i, i + 2, 3, true, 2))
                     i += 2
                     continue
                 }
                 if (c == '\'' || c == '"') {
-                    val prevAdj = i > 0 && (text[i - 1].code in 0x4E00..0x9FA5 || text[i - 1] in "*/=+^~?!")
-                    val nextAdj = i + 1 < n && (text[i + 1].code in 0x4E00..0x9FA5 || text[i + 1] in "*/=+^~?!")
-                    if (prevAdj || nextAdj) {
-                        tokens.add(SpanToken(i, i + 1, 3, true))
+                    val prevAscii = i > 0 && (text[i - 1] in 'a'..'z' || text[i - 1] in 'A'..'Z')
+                    val nextAscii = i + 1 < n && (text[i + 1] in 'a'..'z' || text[i + 1] in 'A'..'Z')
+                    if (!(c == '\'' && prevAscii && nextAscii)) {
+                        val prevAdj = i > 0 && (text[i - 1].code in 0x4E00..0x9FA5 || text[i - 1] in "*/=+^~?!")
+                        val nextAdj = i + 1 < n && (text[i + 1].code in 0x4E00..0x9FA5 || text[i + 1] in "*/=+^~?!")
+                        if (prevAdj || nextAdj) {
+                            tokens.add(SpanToken(i, i + 1, 3, true, 2))
+                        }
                     }
                     i++
                     continue
                 }
-                tokens.add(SpanToken(i, i + 1, 1, false))
+                tokens.add(SpanToken(i, i + 1, 1, false, 2))
                 i++
                 continue
             }
@@ -403,17 +450,17 @@ object NovelCleanerEngine {
                 val prevIsDigit = i > 0 && text[i - 1] in '0'..'9'
                 val nextIsDigit = j < n && text[j] in '0'..'9'
                 if (ROMAN_NUM_REGEX.matches(word)) {
-                    tokens.add(SpanToken(i, j, 3, true))
+                    tokens.add(SpanToken(i, j, 3, true, 4))
                 } else if (word.lowercase() !in NORMAL_ASCII_TERMS && !(prevIsDigit && nextIsDigit)) {
                     if (word.length in 1..4 && word.any { it in 'a'..'z' }) {
-                        tokens.add(SpanToken(i, j, 2, false))
+                        tokens.add(SpanToken(i, j, 2, false, 4))
                     }
                 }
                 i = j
                 continue
             }
 
-            // 5. Digits (weak supporting token only; never triggers deletion without strong obfuscation anchors)
+            // 5. Digits (weak supporting token only)
             if (c in '0'..'9') {
                 var j = i + 1
                 while (j < n && text[j] in '0'..'9') j++
@@ -423,7 +470,7 @@ object NovelCleanerEngine {
                 val isNormalUnit = nextChar in "年月日号章卷节回米克斤秒分时点倍级层岁名个只件条把座位尺"
                 if (!isNormalUnit && numLen <= 3) {
                     val endIdx = if (hasDotAfter) j + 1 else j
-                    tokens.add(SpanToken(i, endIdx, 1, false))
+                    tokens.add(SpanToken(i, endIdx, 1, false, 8))
                     i = endIdx
                     continue
                 }
@@ -431,9 +478,16 @@ object NovelCleanerEngine {
                 continue
             }
 
-            // 6. Rare / Traditional / Obfuscated CJK or CJK Extension A
-            if (isRareOrObfuscatedCjk(c) || code in 0x3400..0x4DBF) {
-                tokens.add(SpanToken(i, i + 1, 2, true))
+            // 6. Rare / Obfuscated CJK outside full GB2312 (L1+L2) or CJK Ext-A
+            if (!isTraditionalBook && (isRareOrObfuscatedCjk(c) || code in 0x3400..0x4DBF)) {
+                tokens.add(SpanToken(i, i + 1, 2, true, 16))
+                i++
+                continue
+            }
+
+            // 7. Weak financial numerals (壹..仟): never trigger alone
+            if (c in WEAK_FINANCIAL_CJK) {
+                tokens.add(SpanToken(i, i + 1, 1, false, 32))
                 i++
                 continue
             }
@@ -448,10 +502,18 @@ object NovelCleanerEngine {
         var clusterEnd = tokens[0].end
         var clusterScore = tokens[0].score
         var strongCount = if (tokens[0].isStrong) 1 else 0
+        var catMask = tokens[0].cat
         var tokenCount = 1
 
         fun flushCluster() {
-            if (tokenCount >= 2 && strongCount >= 1 && (clusterScore >= 6 || (tokenCount >= 3 && clusterScore >= 5) || (strongCount >= 2 && clusterScore >= 5))) {
+            val catCount = Integer.bitCount(catMask)
+            // Require >= 1 strong anchor AND either mixed categories (>=2) or >=2 strong anchors with high score
+            val validCluster = tokenCount >= 2 && strongCount >= 1 && (
+                (catCount >= 2 && clusterScore >= 6) ||
+                (catCount >= 2 && tokenCount >= 3 && clusterScore >= 5) ||
+                (strongCount >= 2 && clusterScore >= 6)
+            )
+            if (validCluster) {
                 var s = clusterStart
                 var e = clusterEnd
                 var expanded = true
@@ -481,6 +543,7 @@ object NovelCleanerEngine {
                 clusterEnd = tok.end
                 clusterScore += tok.score
                 if (tok.isStrong) strongCount++
+                catMask = catMask or tok.cat
                 tokenCount++
             } else {
                 flushCluster()
@@ -488,6 +551,7 @@ object NovelCleanerEngine {
                 clusterEnd = tok.end
                 clusterScore = tok.score
                 strongCount = if (tok.isStrong) 1 else 0
+                catMask = tok.cat
                 tokenCount = 1
             }
         }
@@ -641,6 +705,7 @@ object NovelCleanerEngine {
         ).replace("\r\n", "\n").replace("\r", "\n")
 
         val rawLines = cleanRaw.split("\n")
+        val isTraditionalBook = isLikelyTraditionalBook(cleanRaw)
         val normalizedRules = rules.map { it.trim() }.filter { it.isNotEmpty() }.map { it to normalizeForMatch(it) }
 
         var stdCount = 0
@@ -696,7 +761,7 @@ object NovelCleanerEngine {
             if (ch != null) {
                 // Also run generalized inline noise stripper on the chapter title!
                 val cleanTitlePart = if (ch.titlePart.isNotEmpty()) {
-                    stripGarbledNoiseSpans(ch.titlePart, ch.buildNormalized(), removedAds)
+                    stripGarbledNoiseSpans(ch.titlePart, ch.buildNormalized(), removedAds, isTraditionalBook)
                 } else ""
                 val finalCh = ch.copy(titlePart = cleanTitlePart)
                 currentHeading = finalCh
@@ -708,12 +773,14 @@ object NovelCleanerEngine {
             val isAuthorNote = AUTHOR_NOTE_PREFIX.containsMatchIn(trimmed)
             var hitReason: String? = null
 
+            val isDialogue = START_QUOTE_REGEX.containsMatchIn(trimmed)
             if (!isAuthorNote && trimmed.length <= 160) {
                 val normLine = normalizeForMatch(trimmed)
                 for (i in normalizedRules.indices) {
                     val (rawRule, normRule) = normalizedRules[i]
                     if (normRule.isEmpty()) continue
-                    if (rawRule in SHORT_NAV_RULES && trimmed.length > 35) continue
+                    if (rawRule in SHORT_NAV_RULES && (trimmed.length > 35 || isDialogue)) continue
+                    if (isDialogue && rawRule.length <= 4 && rawRule !in setOf("biquge", "笔趣阁", "顶点小说", "飘天文学", "xbiquge", "quanben")) continue
                     if (normLine.contains(normRule)) {
                         hitReason = "规则命中: $rawRule"
                         break
@@ -722,10 +789,11 @@ object NovelCleanerEngine {
                 if (hitReason == null && DOMAIN_REGEX.containsMatchIn(trimmed)) {
                     hitReason = "疑似网站域名/链接"
                 }
-                if (hitReason == null && options.enableFreqMining && !START_QUOTE_REGEX.containsMatchIn(trimmed)) {
+                if (hitReason == null && options.enableFreqMining && !isDialogue) {
                     val count = freqMap[normLine] ?: 0
                     val hasAdHint = AD_HINT_KEYWORDS.any { normLine.contains(it) }
-                    if (hasAdHint && count >= 3) {
+                    val minRepeat = if (END_PUNCT_REGEX.containsMatchIn(trimmed)) 4 else 3
+                    if (hasAdHint && count >= minRepeat) {
                         hitReason = "跨章节高频重复 (${count}次)"
                     }
                 }
@@ -736,7 +804,7 @@ object NovelCleanerEngine {
                 continue
             }
 
-            val cleanedInline = stripGarbledNoiseSpans(trimmed, currentHeading.buildNormalized(), removedAds)
+            val cleanedInline = stripGarbledNoiseSpans(trimmed, currentHeading.buildNormalized(), removedAds, isTraditionalBook)
             if (cleanedInline.isNotEmpty()) {
                 currentLines.add(cleanedInline)
             }
@@ -780,7 +848,8 @@ object NovelCleanerEngine {
                     title = finalTitle,
                     paragraphs = merged,
                     bodyText = bodyText,
-                    charCount = charCount
+                    charCount = charCount,
+                    isSpecial = (heading.patternKind == "SPECIAL" || heading.num == null)
                 )
             )
         }
@@ -801,7 +870,7 @@ object NovelCleanerEngine {
                 lastVol = ch.volNum
                 lastNum = ch.num
             }
-            if (ch.charCount < 250 && formattedChapters.size > 1) {
+            if (!ch.isSpecial && ch.num != null && ch.charCount < 250 && formattedChapters.size > 1) {
                 warnings.add(ChapterWarning("疑似防盗/抓空", ch.index, ch.title, "本章仅 ${ch.charCount} 字，疑似抓取失败或防盗章"))
             }
         }
