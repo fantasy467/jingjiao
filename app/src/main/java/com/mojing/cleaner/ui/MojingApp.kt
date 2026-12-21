@@ -23,7 +23,6 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.Image
 import androidx.core.content.ContextCompat
@@ -117,8 +116,7 @@ private fun SettingsSegment(
     content: @Composable () -> Unit
 ) {
     val shape = segmentShape(position)
-    val color = MaterialTheme.colorScheme.surfaceContainerLow
-    val border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+    val color = MaterialTheme.colorScheme.surfaceContainerLowest
     if (onClick != null) {
         Surface(
             onClick = onClick,
@@ -126,7 +124,6 @@ private fun SettingsSegment(
             shape = shape,
             color = color,
             tonalElevation = 0.dp,
-            border = border,
             content = content
         )
     } else {
@@ -135,7 +132,6 @@ private fun SettingsSegment(
             shape = shape,
             color = color,
             tonalElevation = 0.dp,
-            border = border,
             content = content
         )
     }
@@ -526,9 +522,8 @@ fun BookQueueCard(
         enabled = book.status == "done",
         modifier = Modifier.fillMaxWidth().animateContentSize(),
         shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        tonalElevation = 0.dp,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+        color = MaterialTheme.colorScheme.surfaceContainerLowest,
+        tonalElevation = 0.dp
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(14.dp),
@@ -803,9 +798,8 @@ fun ReportScreen(vm: MainViewModel) {
 @Composable
 fun StatPill(label: String, value: String, modifier: Modifier = Modifier) {
     Surface(
-        color = MaterialTheme.colorScheme.surfaceContainerHighest,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
         shape = RoundedCornerShape(12.dp),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
         modifier = modifier
     ) {
         Column(modifier = Modifier.padding(vertical = 8.dp, horizontal = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
