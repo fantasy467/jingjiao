@@ -90,26 +90,29 @@ jobs:
             } >> "$GITHUB_STEP_SUMMARY"
           fi
 
-      - name: Decode signing keystore
+      - name: Decode keystore & write local.properties
         if: steps.signing.outputs.has_signing == 'true'
         env:
-          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KS_B64: ${{ secrets.KEYSTORE_BASE64 }}
+          KS_PASS: ${{ secrets.KEYSTORE_PASSWORD }}
+          KS_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KS_KEY_PASS: ${{ secrets.KEY_PASSWORD }}
         run: |
-          KEYSTORE_PATH="$RUNNER_TEMP/release.keystore"
-          printf '%s' "$KEYSTORE_BASE64" | tr -d '\r\n ' | base64 --decode > "$KEYSTORE_PATH"
+          KEYSTORE_PATH="$RUNNER_TEMP/mojing-release.jks"
+          printf '%s' "$KS_B64" | tr -d '\r\n ' | base64 --decode > "$KEYSTORE_PATH"
           if [ ! -s "$KEYSTORE_PATH" ]; then
             echo "::error::KEYSTORE_BASE64 解码失败或文件为空"
             exit 1
           fi
           chmod 600 "$KEYSTORE_PATH"
-          echo "KEYSTORE_PATH=$KEYSTORE_PATH" >> "$GITHUB_ENV"
+          SDK_DIR="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
+          printf 'sdk.dir=%s\nrelease.keystore.file=%s\nrelease.keystore.password=%s\nrelease.keystore.alias=%s\nrelease.keystore.keyPassword=%s\n' \
+            "$SDK_DIR" "$KEYSTORE_PATH" "$KS_PASS" "$KS_ALIAS" "$KS_KEY_PASS" > local.properties
+          chmod 600 local.properties
+          echo "已解码签名 keystore 并写入临时 local.properties（sdk.dir + 4 项签名属性）。"
 
       - name: Build signed release APK
         if: steps.signing.outputs.has_signing == 'true'
-        env:
-          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
-          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: ./gradlew assembleRelease --no-daemon --stacktrace
 
       - name: Build debug APK (fallback)
@@ -158,6 +161,6 @@ jobs:
           files: ${{ steps.apk.outputs.path }}
           fail_on_unmatched_files: true
 
-      - name: Clean up temporary keystore
+      - name: Clean up temporary keystore and local.properties
         if: always()
-        run: rm -f "$RUNNER_TEMP/release.keystore"
+        run: rm -f "$RUNNER_TEMP/mojing-release.jks" local.properties
