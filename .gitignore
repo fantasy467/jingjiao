@@ -17,3 +17,11 @@ local.properties
 # 本地密钥文件（绝不提交）
 *.jks
 *.keystore
+*.p12
+
+# 安装包产物
+*.apk
+*.aab
+
+# Kotlin 构建缓存
+.kotlin/

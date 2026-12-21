@@ -167,7 +167,7 @@ object NovelCleanerEngine {
 
     // Only genuine rare/obfuscation variants outside normal Simplified Chinese prose
     private val RARE_OR_OBFUSCATED_CJK = setOf(
-        '貳', '叄', '陸', '鄔', '劙', '鑐', '燐', '俬', '隩', '焐', '爾', '兒', '漻', '倆', '飼', '齊'
+        '貳', '叄', '陸', '鄔', '劙', '鑐', '燐', '俬', '隩', '爾', '兒', '漻', '倆', '飼', '齊'
     )
 
     // Weak supporting tokens: financial numerals & common obfuscation substitutes (never trigger alone)
