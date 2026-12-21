@@ -23,7 +23,8 @@ private val LightColors = lightColorScheme(
     surface = Color(0xFFFEF7FF),
     surfaceContainerLow = Color(0xFFF7F2FA),
     surfaceContainer = Color(0xFFF3EDF7),
-    surfaceContainerHigh = Color(0xFFECE6F0)
+    surfaceContainerHigh = Color(0xFFECE6F0),
+    surfaceContainerHighest = Color(0xFFE6E0E9)
 )
 
 private val DarkColors = darkColorScheme(
@@ -38,7 +39,8 @@ private val DarkColors = darkColorScheme(
     surface = Color(0xFF141218),
     surfaceContainerLow = Color(0xFF1D1B20),
     surfaceContainer = Color(0xFF211F26),
-    surfaceContainerHigh = Color(0xFF2B2930)
+    surfaceContainerHigh = Color(0xFF2B2930),
+    surfaceContainerHighest = Color(0xFF36343B)
 )
 
 @Composable

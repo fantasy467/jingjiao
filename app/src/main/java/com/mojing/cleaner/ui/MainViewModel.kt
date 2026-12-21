@@ -72,7 +72,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     var availableReaders by mutableStateOf<List<ReaderAppInfo>>(emptyList())
         private set
 
-    var isDarkMode by mutableStateOf<Boolean?>(null)
+    var isDarkMode by mutableStateOf<Boolean?>(
+        if (prefs.contains("dark_mode")) prefs.getBoolean("dark_mode", false) else null
+    )
     var statusMessage by mutableStateOf<String?>(null)
         private set
 
@@ -85,8 +87,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun clearStatusMessage() { statusMessage = null }
 
+    fun showMessage(message: String) {
+        statusMessage = message
+    }
+
+    fun setDarkMode(enabled: Boolean) {
+        isDarkMode = enabled
+        prefs.edit().putBoolean("dark_mode", enabled).apply()
+    }
+
     fun toggleDarkMode() {
-        isDarkMode = !(isDarkMode ?: false)
+        setDarkMode(!(isDarkMode ?: false))
     }
 
     fun updateOptions(newOptions: CleanOptions) {
