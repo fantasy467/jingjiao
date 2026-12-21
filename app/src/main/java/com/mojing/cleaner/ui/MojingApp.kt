@@ -25,6 +25,7 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.core.content.ContextCompat
 import androidx.core.graphics.drawable.toBitmap
 import androidx.compose.foundation.layout.*
@@ -49,6 +50,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -67,6 +69,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.mojing.cleaner.BuildConfig
+import com.mojing.cleaner.ui.theme.LocalMojingCardColor
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
@@ -116,7 +119,7 @@ private fun SettingsSegment(
     content: @Composable () -> Unit
 ) {
     val shape = segmentShape(position)
-    val color = MaterialTheme.colorScheme.surfaceContainerLowest
+    val color = LocalMojingCardColor.current
     if (onClick != null) {
         Surface(
             onClick = onClick,
@@ -206,8 +209,17 @@ fun MojingApp(vm: MainViewModel) {
     val hasBooks = vm.books.isNotEmpty()
     val hasDoneBooks = vm.books.any { it.status == "done" }
     val hasPendingBooks = vm.books.any { it.status != "done" }
+    val useDark = vm.isDarkMode ?: isSystemInDarkTheme()
+    val pageHasCards = currentScreen == AppScreen.SETTINGS || (currentScreen == AppScreen.WORKBENCH && hasBooks)
+    val pageBackground = when {
+        pageHasCards && !useDark -> MaterialTheme.colorScheme.surfaceContainerLow
+        pageHasCards -> MaterialTheme.colorScheme.surface
+        useDark -> MaterialTheme.colorScheme.surface
+        else -> Color.White
+    }
 
     Scaffold(
+        containerColor = pageBackground,
         modifier = (if (currentScreen == AppScreen.REPORT) Modifier.nestedScroll(scrollBehavior.nestedScrollConnection) else Modifier)
             .graphicsLayer {
                 if (backProgress > 0f) {
@@ -220,6 +232,10 @@ fun MojingApp(vm: MainViewModel) {
         topBar = {
             TopAppBar(
                 scrollBehavior = if (currentScreen == AppScreen.REPORT) scrollBehavior else null,
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = pageBackground,
+                    scrolledContainerColor = pageBackground
+                ),
                 navigationIcon = {
                     if (currentScreen != AppScreen.WORKBENCH) {
                         IconButton(onClick = { currentScreen = AppScreen.WORKBENCH }) {
@@ -522,7 +538,7 @@ fun BookQueueCard(
         enabled = book.status == "done",
         modifier = Modifier.fillMaxWidth().animateContentSize(),
         shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLowest,
+        color = LocalMojingCardColor.current,
         tonalElevation = 0.dp
     ) {
         Row(
@@ -680,7 +696,7 @@ fun ReportScreen(vm: MainViewModel) {
         }
 
         Surface(
-            color = if (collapsedFraction > 0.5f) MaterialTheme.colorScheme.surfaceContainer else MaterialTheme.colorScheme.surface,
+            color = if (collapsedFraction > 0.5f) MaterialTheme.colorScheme.surfaceContainerLow else Color.Transparent,
             modifier = Modifier.fillMaxWidth()
         ) {
             PrimaryTabRow(
