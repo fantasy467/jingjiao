@@ -101,6 +101,26 @@ object NovelCleanerEngine {
     private val GARBLED_CHARS_REGEX = Regex("""[\uFFFD\u25A0\u25A1\u25CF\u25CB\u00A4\u00A7]+""")
     private val ROMAN_NUM_REGEX = Regex("""^[IVXLCDM]{2,}$""")
 
+    private val NAV_TOKENS = listOf(
+        "点击下一页继续阅读", "下一页继续阅读", "加入书签", "加入书架", "投推荐票", "章节报错",
+        "上一章", "下一章", "上一页", "下一页", "章节目录", "返回目录", "返回书页", "返回首页",
+        "最新章节", "推荐阅读", "本章未完", "手机阅读", "求订阅", "求打赏", "目录", "书架", "首页"
+    ).map { normalizeForMatch(it) }.filter { it.isNotEmpty() }
+
+    private fun isPureNavigationLine(line: String): Boolean {
+        val norm = normalizeForMatch(line)
+        if (norm.isEmpty()) return false
+        var rest = norm
+        var matched = false
+        for (tok in NAV_TOKENS) {
+            if (rest.contains(tok)) {
+                rest = rest.replace(tok, "")
+                matched = true
+            }
+        }
+        return matched && rest.isEmpty()
+    }
+
     private val AD_HINT_KEYWORDS = listOf(
         "www", "http", ".com", ".cn", ".net", ".cc",
         "qq群", "加群", "外群", "中转群", "群主", "私聊",
@@ -155,6 +175,11 @@ object NovelCleanerEngine {
         }
         // Decorative heading stars/bullets sometimes used by authors (single chars, won't trigger alone unless clustered)
         if (c in "☆★◆●■※✦℃°×÷±") return false
+        // Standard emoji / misc symbols / dingbats (hearts, stars, faces, etc.) are legitimate expressive content.
+        if (code in 0x2600..0x27BF) return false
+        if (code in 0xD800..0xDFFF) return false // UTF-16 surrogate pairs used by emoji
+        if (code in 0xFE00..0xFE0F) return false // Variation selectors (emoji presentation)
+        if (code == 0x200D) return false // Zero-width joiner
         // Anything else (Circled digits, Kana, Halfwidth Kana, CJK Strokes, Radicals, Number Forms Ⅹ, Cyrillic, Greek, Box Drawing, CJK Ext-A, etc.) is obfuscation!
         return true
     }
@@ -353,6 +378,14 @@ object NovelCleanerEngine {
         val n = text.length
         if (n < 4) return text
 
+        // 单字重复的拟声/语气词（如 齁齁齁、哈哈哈哈、齁齁齁❤️）属于正常正文，不按乱码水印清理
+        val repeatedCjk = text.filter { it.code in 0x4E00..0x9FA5 }
+        if (repeatedCjk.length >= 2 && repeatedCjk.all { it == repeatedCjk[0] } &&
+            text.none { it in STANDALONE_RADICALS_AND_STROKES || it.code in 0x3040..0x30FF }
+        ) {
+            return text
+        }
+
         var hasAnyStrongAnchor = false
         for (i in 0 until n) {
             val c = text[i]
@@ -425,6 +458,14 @@ object NovelCleanerEngine {
                     continue
                 }
                 if (c == '\'' || c == '"') {
+                    // 整行被同一对 ASCII 引号包裹时视为正常引述（如 '本道'、"椅面"、'本道'。），不把首尾引号当乱码锚点
+                    val lastContentIdx = text.indexOfLast { it !in "。！？…，,.!?;； \t\u3000" }
+                    val isWrappedLine = lastContentIdx > 0 && text[0] == c && text[lastContentIdx] == c
+                    val isWrappingQuote = isWrappedLine && (i == 0 || i == lastContentIdx)
+                    if (isWrappingQuote) {
+                        i++
+                        continue
+                    }
                     val prevAscii = i > 0 && (text[i - 1] in 'a'..'z' || text[i - 1] in 'A'..'Z')
                     val nextAscii = i + 1 < n && (text[i + 1] in 'a'..'z' || text[i + 1] in 'A'..'Z')
                     if (!(c == '\'' && prevAscii && nextAscii)) {
@@ -507,11 +548,10 @@ object NovelCleanerEngine {
 
         fun flushCluster() {
             val catCount = Integer.bitCount(catMask)
-            // Require >= 1 strong anchor AND either mixed categories (>=2) or >=2 strong anchors with high score
-            val validCluster = tokenCount >= 2 && strongCount >= 1 && (
-                (catCount >= 2 && clusterScore >= 6) ||
-                (catCount >= 2 && tokenCount >= 3 && clusterScore >= 5) ||
-                (strongCount >= 2 && clusterScore >= 6)
+            // Require >= 1 strong anchor AND mixed anomaly categories (>=2).
+            // Never strip a run of only one category (e.g. repeated rare CJK onomatopoeia like 齁齁齁 or paired quotes).
+            val validCluster = tokenCount >= 2 && strongCount >= 1 && catCount >= 2 && (
+                clusterScore >= 6 || (tokenCount >= 3 && clusterScore >= 5)
             )
             if (validCluster) {
                 var s = clusterStart
@@ -779,7 +819,11 @@ object NovelCleanerEngine {
                 for (i in normalizedRules.indices) {
                     val (rawRule, normRule) = normalizedRules[i]
                     if (normRule.isEmpty()) continue
-                    if (rawRule in SHORT_NAV_RULES && (trimmed.length > 35 || isDialogue)) continue
+                    if (rawRule in SHORT_NAV_RULES) {
+                        if (trimmed.length > 35 || isDialogue) continue
+                        // "下一章/上一章/投推荐票..."还经常出现在作者的话里；只有整行都是导航词时才按广告/导航删除
+                        if (!isPureNavigationLine(trimmed)) continue
+                    }
                     if (isDialogue && rawRule.length <= 4 && rawRule !in setOf("biquge", "笔趣阁", "顶点小说", "飘天文学", "xbiquge", "quanben")) continue
                     if (normLine.contains(normRule)) {
                         hitReason = "规则命中: $rawRule"
